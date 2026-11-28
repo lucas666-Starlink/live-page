@@ -1,10 +1,13 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>直播观看</title>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+
   <style>
     body {
       margin: 0;
@@ -13,21 +16,25 @@
       color: #fff;
       text-align: center;
     }
+
     .wrap {
       max-width: 900px;
       margin: 0 auto;
       padding: 20px;
     }
+
     h1 {
       font-size: 24px;
       margin-bottom: 20px;
     }
+
     video {
       width: 100%;
       max-width: 900px;
       background: #000;
       border-radius: 10px;
     }
+
     .tip {
       color: #bbb;
       margin-top: 16px;
@@ -36,31 +43,90 @@
     }
   </style>
 </head>
+
 <body>
   <div class="wrap">
     <h1>直播观看</h1>
-    <video id="video" controls autoplay playsinline webkit-playsinline></video>
-    <div class="tip">
-      若无法播放，请检查直播源是否可用。
+
+    <video
+      id="video"
+      controls
+      autoplay
+      playsinline
+      webkit-playsinline>
+    </video>
+
+    <div class="tip" id="status">
+      正在连接直播源...
     </div>
   </div>
 
   <script>
     const video = document.getElementById('video');
+    const status = document.getElementById('status');
 
-    const videoSrc = 'https://hello.ooo0ooo.top/live/4667543.m3u8';
+    const videoSrc =
+      'https://hello.ooo0ooo.top/live/4667543.m3u8';
 
+    let hls = null;
+
+    function updateStatus(message) {
+      status.textContent = message;
+    }
+
+    function tryPlay() {
+      video.play().catch(() => {
+        updateStatus('直播已加载，请点击播放按钮开始观看。');
+      });
+    }
+
+    video.addEventListener('error', () => {
+      updateStatus('视频加载失败，请检查直播源或网络连接。');
+    });
+
+    // Safari / 原生 HLS
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = videoSrc;
-    } else if (Hls.isSupported()) {
-      const hls = new Hls();
+
+      video.addEventListener('loadedmetadata', () => {
+        updateStatus('直播源已连接');
+        tryPlay();
+      }, { once: true });
+
+    // Chrome / Edge / Firefox 等支持 HLS.js 的浏览器
+    } else if (window.Hls && Hls.isSupported()) {
+
+      hls = new Hls({
+        enableWorker: true
+      });
+
       hls.loadSource(videoSrc);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, function () {
-        video.play().catch(() => {});
+
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        updateStatus('直播源已连接');
+        tryPlay();
       });
+
+      hls.on(Hls.Events.ERROR, (event, data) => {
+        if (!data.fatal) return;
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          updateStatus('网络连接异常，正在尝试恢复...');
+          hls.startLoad();
+
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          updateStatus('视频解码异常，正在尝试恢复...');
+          hls.recoverMediaError();
+
+        } else {
+          updateStatus('直播播放失败，请检查直播源是否可用。');
+          hls.destroy();
+        }
+      });
+
     } else {
-      alert('当前设备不支持播放该直播流');
+      updateStatus('当前浏览器不支持 HLS 播放。');
     }
   </script>
 </body>
